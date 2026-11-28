@@ -1,6 +1,6 @@
 module github.com/daeuniverse/dae-wing
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/daeuniverse/dae v0.2.0
