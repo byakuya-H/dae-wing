@@ -85,17 +85,32 @@ func _fetchLinks(subscriptionLink string, transport http.RoundTripper, timeout t
 		return nil, fmt.Errorf("subscription response exceeds 16 MiB")
 	}
 
-	// Resolve node links.
-	noLogger := logrus.New()
-	noLogger.SetOutput(io.Discard)
-	links, err = subscription.ResolveSubscriptionAsSIP008(noLogger, b)
-	if err != nil {
-		links = subscription.ResolveSubscriptionAsBase64(noLogger, b)
+	// Resolve node links. The standard logger is used on purpose: Clash import
+	// skips (alterId>0, snell, ...) are only reported through log.Warnf, and the
+	// SIP008/base64 resolvers log at debug level, so this does not get noisy.
+	return resolveSubscriptionPayload(logrus.StandardLogger(), b)
+}
+
+// resolveSubscriptionPayload tries every supported subscription format. JSON is
+// valid YAML, so SIP008 must stay first; Clash YAML comes before the plain
+// base64 URI list because a base64 blob never parses as a Clash config anyway.
+// When nothing matches, the most specific error wins so the dashboard can tell
+// "all nodes use alterId=1" apart from "this is not a subscription at all".
+func resolveSubscriptionPayload(log *logrus.Logger, b []byte) (links []string, err error) {
+	if links, err = subscription.ResolveSubscriptionAsSIP008(log, b); err == nil && len(links) > 0 {
+		return links, nil
 	}
-	if len(links) == 0 {
-		return nil, fmt.Errorf("fetched but no any node was found")
+	clashLinks, clashErr := ResolveSubscriptionAsClash(log, b)
+	if clashErr == nil && len(clashLinks) > 0 {
+		return clashLinks, nil
 	}
-	return links, nil
+	if links = subscription.ResolveSubscriptionAsBase64(log, b); len(links) > 0 {
+		return links, nil
+	}
+	if clashErr != nil && !errors.Is(clashErr, ErrNotClashSubscription) {
+		return nil, clashErr
+	}
+	return nil, fmt.Errorf("fetched but no any node was found")
 }
 
 func Import(c *gorm.DB, rollbackError bool, argument *internal.ImportArgument) (r *ImportResult, err error) {
