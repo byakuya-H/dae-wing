@@ -28,7 +28,7 @@ func Handle(mux *http.ServeMux) error {
 	if err != nil {
 		return fmt.Errorf("fs.Sub: %w", err)
 	}
-	mux.Handle("/", statigz.FileServer(webFS.(fs.ReadDirFS), statigz.OnNotFound(func(rw http.ResponseWriter, req *http.Request) {
+	mux.Handle("/", cacheControl(statigz.FileServer(webFS.(fs.ReadDirFS), statigz.OnNotFound(func(rw http.ResponseWriter, req *http.Request) {
 		// Fallback to index.html.
 		indexHtml, err := webFS.Open("index.html")
 		indexHtmlGziped := false
@@ -71,6 +71,20 @@ func Handle(mux *http.ServeMux) error {
 		rw.WriteHeader(404)
 		return
 
-	})))
+	}))))
 	return nil
+}
+
+// cacheControl keeps index.html always revalidated while letting the
+// content-hashed assets be cached aggressively. Without it, browsers happily
+// serve a cached index.html that points at a stale bundle after an upgrade.
+func cacheControl(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/assets/") {
+			rw.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			rw.Header().Set("Cache-Control", "no-cache")
+		}
+		next.ServeHTTP(rw, req)
+	})
 }
