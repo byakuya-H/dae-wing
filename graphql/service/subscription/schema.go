@@ -18,5 +18,45 @@ type Subscription {
 	info: String!
 	nodes(first: Int, after: ID): NodesConnection!
 }
+
+# ClashCount is one "type -> how many" bucket of a Clash profile preview.
+type ClashCount {
+	key: String!
+	count: Int!
+}
+
+# ClashDNSDraft is the dns { ... } body generated from a Clash dns block.
+# body is empty when nothing could be mapped or the draft did not validate.
+type ClashDNSDraft {
+	body: String!
+	upstreams: [String!]!
+	policyRules: Int!
+	internalRules: Int!
+	skipped: [String!]!
+	warnings: [String!]!
+}
+
+# ClashGroupDraft is one Clash proxy-group mapped onto a daed group.
+type ClashGroupDraft {
+	name: String!
+	policy: String!
+	memberCount: Int!
+	members: [String!]!
+	regex: String!
+	skipped: [String!]!
+	warnings: [String!]!
+}
+
+# ClashProfilePreview is a read-only summary of a Clash/Mihomo subscription.
+# Nothing is persisted; it only tells the dashboard what could be imported.
+type ClashProfilePreview {
+	proxies: [ClashCount!]!
+	groups: [ClashCount!]!
+	rules: [ClashCount!]!
+	groupDrafts: [ClashGroupDraft!]!
+	dns: ClashDNSDraft
+	skipped: [String!]!
+	warnings: [String!]!
+}
 `, nil
 }

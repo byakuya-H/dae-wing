@@ -37,9 +37,13 @@ type Query {
 	parsedRouting(raw: String!): DaeRouting! @hasRole(role: ADMIN)
 	parsedDns(raw: String!): DaeDns! @hasRole(role: ADMIN)
 	subscriptions(id: ID): [Subscription!]! @hasRole(role: ADMIN)
+	# previewClashSubscription fetches a subscription and returns a read-only summary of the Clash/Mihomo sections it contains. Nothing is persisted.
+	previewClashSubscription(link: String!): ClashProfilePreview! @hasRole(role: ADMIN)
 	groups(id: ID): [Group!]! @hasRole(role: ADMIN)
 	group(name: String!): Group! @hasRole(role: ADMIN)
-	nodes(id: ID, subscriptionId: ID, first: Int, after: ID): NodesConnection! @hasRole(role: ADMIN)
+	# nodes lists nodes. By default only standalone nodes are returned; set
+	# includeSubscriptionNodes to include nodes owned by subscriptions.
+	nodes(id: ID, subscriptionId: ID, includeSubscriptionNodes: Boolean, first: Int, after: ID): NodesConnection! @hasRole(role: ADMIN)
 	nodeLatencies(ids: [ID!]): [NodeLatency!]! @hasRole(role: ADMIN)
 	general: General! @hasRole(role: ADMIN)
 }

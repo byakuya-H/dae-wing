@@ -38,6 +38,24 @@ type queryResolver struct{}
 func (r *queryResolver) HealthCheck() int32 {
 	return 1
 }
+
+// PreviewClashSubscription fetches a subscription URL and returns a read-only
+// summary of the Clash/Mihomo config (node types, groups, rules, and a generated
+// dns draft). Nothing is written to the database.
+func (r *queryResolver) PreviewClashSubscription(args *struct{ Link string }) (*subscription.ProfilePreviewResolver, error) {
+	if args.Link == "" {
+		return nil, fmt.Errorf("link is required")
+	}
+	body, err := subscription.FetchSubscriptionBody(args.Link)
+	if err != nil {
+		return nil, err
+	}
+	summary, err := subscription.ParseClashProfile(body)
+	if err != nil {
+		return nil, err
+	}
+	return subscription.NewProfilePreviewResolver(summary), nil
+}
 func hashPassword(salt []byte, password string) (string, error) {
 	h := sha3.NewShake256()
 	_, err := h.Write(salt)
@@ -352,10 +370,11 @@ func (r *queryResolver) Groups(args *struct{ ID *graphql.ID }) (rs []*group.Reso
 	return rs, nil
 }
 func (r *queryResolver) Nodes(args *struct {
-	ID             *graphql.ID
-	SubscriptionID *graphql.ID
-	First          *int32
-	After          *graphql.ID
+	ID                       *graphql.ID
+	SubscriptionID           *graphql.ID
+	IncludeSubscriptionNodes *bool
+	First                    *int32
+	After                    *graphql.ID
 }) (rs *node.ConnectionResolver, err error) {
-	return node.NewConnectionResolver(args.ID, args.SubscriptionID, args.First, args.After)
+	return node.NewConnectionResolver(args.ID, args.SubscriptionID, args.IncludeSubscriptionNodes, args.First, args.After)
 }

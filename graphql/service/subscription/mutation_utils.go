@@ -34,27 +34,51 @@ type ImportResult struct {
 }
 
 func fetchLinks(subscriptionLink string) (links []string, err error) {
-	timeout := 10 * time.Second
-	// Try with direct by default.
-	links, err = _fetchLinks(subscriptionLink, http.DefaultTransport, timeout/2)
+	b, err := fetchSubscriptionBody(subscriptionLink)
 	if err != nil {
-		// Retry with dae routing.
-		links, err2 := _fetchLinks(subscriptionLink, dae.HttpTransport, timeout/2)
+		return nil, err
+	}
+	// Resolve node links. The standard logger is used on purpose: Clash import
+	// skips (alterId>0, snell, ...) are only reported through log.Warnf, and the
+	// SIP008/base64 resolvers log at debug level, so this does not get noisy.
+	return resolveSubscriptionPayload(logrus.StandardLogger(), b)
+}
+
+// FetchSubscriptionBody downloads a subscription payload and returns the raw
+// bytes. It is exported for the read-only Clash profile preview, which needs
+// the whole document rather than the resolved node links.
+func FetchSubscriptionBody(subscriptionLink string) ([]byte, error) {
+	return fetchSubscriptionBody(subscriptionLink)
+}
+
+func fetchSubscriptionBody(subscriptionLink string) ([]byte, error) {
+	timeout := 10 * time.Second
+	// Try with direct by default, then retry with dae routing. Only transport
+	// errors are retried: a payload that parses into zero nodes will not parse
+	// differently just because the request went out through dae.
+	b, err := _fetchSubscriptionBody(subscriptionLink, http.DefaultTransport, timeout/2)
+	if err != nil {
+		b2, err2 := _fetchSubscriptionBody(subscriptionLink, dae.HttpTransport, timeout/2)
 		if err2 != nil {
 			if errors.Is(err2, dae.ErrControlPlaneNotInit) {
 				return nil, err
-			} else {
-				return nil, fmt.Errorf("%v (direct); %w (route)", err, err2)
 			}
+			return nil, fmt.Errorf("%v (direct); %w (route)", err, err2)
 		}
-		return links, nil
+		return b2, nil
 	}
-	return links, nil
+	return b, nil
 }
 
 func _fetchLinks(subscriptionLink string, transport http.RoundTripper, timeout time.Duration) (links []string, err error) {
-	/// Resolve subscription to node links.
-	// Fetch subscription link.
+	b, err := _fetchSubscriptionBody(subscriptionLink, transport, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return resolveSubscriptionPayload(logrus.StandardLogger(), b)
+}
+
+func _fetchSubscriptionBody(subscriptionLink string, transport http.RoundTripper, timeout time.Duration) ([]byte, error) {
 	var (
 		b    []byte
 		resp *http.Response
@@ -84,11 +108,7 @@ func _fetchLinks(subscriptionLink string, transport http.RoundTripper, timeout t
 	if len(b) > maxBodySize {
 		return nil, fmt.Errorf("subscription response exceeds 16 MiB")
 	}
-
-	// Resolve node links. The standard logger is used on purpose: Clash import
-	// skips (alterId>0, snell, ...) are only reported through log.Warnf, and the
-	// SIP008/base64 resolvers log at debug level, so this does not get noisy.
-	return resolveSubscriptionPayload(logrus.StandardLogger(), b)
+	return b, nil
 }
 
 // resolveSubscriptionPayload tries every supported subscription format. JSON is

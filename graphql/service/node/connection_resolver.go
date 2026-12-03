@@ -20,7 +20,16 @@ type ConnectionResolver struct {
 	models []db.Node
 }
 
-func NewConnectionResolver(_id *graphql.ID, _subscriptionId *graphql.ID, first *int32, _after *graphql.ID) (r *ConnectionResolver, err error) {
+// NewConnectionResolver lists nodes. By default it only returns standalone nodes
+// (subscription_id IS NULL); pass includeSubscriptionNodes to list the nodes owned
+// by subscriptions as well, which the dashboard needs to inspect imported nodes.
+func NewConnectionResolver(
+	_id *graphql.ID,
+	_subscriptionId *graphql.ID,
+	includeSubscriptionNodes *bool,
+	first *int32,
+	_after *graphql.ID,
+) (r *ConnectionResolver, err error) {
 	var id uint
 	var subscriptionId uint
 	if _id != nil {
@@ -40,9 +49,12 @@ func NewConnectionResolver(_id *graphql.ID, _subscriptionId *graphql.ID, first *
 		if _id != nil {
 			q = q.Where("id = ?", id)
 		}
-		if _subscriptionId != nil {
+		switch {
+		case _subscriptionId != nil:
 			q = q.Where("subscription_id = ?", subscriptionId)
-		} else {
+		case includeSubscriptionNodes != nil && *includeSubscriptionNodes:
+			// Keep both standalone and subscription-owned nodes.
+		default:
 			q = q.Where("subscription_id is null")
 		}
 		return q
