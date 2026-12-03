@@ -47,6 +47,17 @@ type ClashGroupDraft {
 	warnings: [String!]!
 }
 
+# ClashRoutingDraft is the RoutingA draft generated from the Clash rules.
+# body is empty when nothing could be mapped or the draft did not validate.
+type ClashRoutingDraft {
+	body: String!
+	total: Int!
+	matched: Int!
+	targets: [ClashCount!]!
+	skipped: [String!]!
+	warnings: [String!]!
+}
+
 # ClashProfilePreview is a read-only summary of a Clash/Mihomo subscription.
 # Nothing is persisted; it only tells the dashboard what could be imported.
 type ClashProfilePreview {
@@ -55,6 +66,7 @@ type ClashProfilePreview {
 	rules: [ClashCount!]!
 	groupDrafts: [ClashGroupDraft!]!
 	dns: ClashDNSDraft
+	routing: ClashRoutingDraft
 	skipped: [String!]!
 	warnings: [String!]!
 }

@@ -22,11 +22,11 @@ import (
 // is written here; the dashboard can show the summary next to the imported
 // nodes and ask the user before any draft record is created.
 //
-// Scope note: proxy-groups (Phase 2) and rules (Phase 4) are only counted for
-// now. The DNS draft is implemented because it is self-contained and its
-// decisions (A1: fallback only when nameserver is empty; B: proxy-server-
-// nameserver becomes a dae internal "node" selector; C: rule-set policies are
-// skipped) are already agreed.
+// Scope note: proxy-groups become group drafts (Phase 2), rules become a
+// RoutingA draft with a coverage report (Phase 4), and the DNS block becomes a
+// `dns { ... }` draft whose decisions (A1: fallback only when nameserver is
+// empty; B: proxy-server-nameserver becomes a dae internal "node" selector;
+// C: rule-set policies are skipped) are already agreed.
 
 const (
 	// dae indexes DNS upstreams with a uint8, so stay well below 255 even
@@ -49,6 +49,10 @@ type ClashProfileSummary struct {
 
 	// DNS is non-nil only when the Clash config has a usable dns block.
 	DNS *ClashDNSDraft `json:"dns,omitempty"`
+
+	// Routing is the Phase-4 draft: Clash rules mapped onto RoutingA together
+	// with a coverage report. Nothing is created.
+	Routing *ClashRoutingDraft `json:"routing,omitempty"`
 
 	// Skipped / Warnings are user-facing, one line per item or aggregate.
 	Skipped  []string `json:"skipped,omitempty"`
@@ -194,9 +198,12 @@ func ParseClashProfile(b []byte) (*ClashProfileSummary, error) {
 	if len(conf.ProxyGroups) > 0 {
 		summary.GroupDrafts = buildClashGroupDrafts(conf.Proxies, conf.ProxyGroups)
 	}
-	if len(summary.Rules) > 0 {
-		summary.Warnings = append(summary.Warnings,
-			fmt.Sprintf("rules are detected but not imported yet (%d entries)", len(conf.Rules)))
+	if len(conf.Rules) > 0 {
+		groupNames := make([]string, 0, len(conf.ProxyGroups))
+		for _, group := range conf.ProxyGroups {
+			groupNames = append(groupNames, group.str("name"))
+		}
+		summary.Routing = buildClashRoutingDraft(conf.Rules, groupNames)
 	}
 
 	if conf.DNS != nil {
@@ -377,29 +384,32 @@ func buildClashDNSDraft(cfg *clashDNSConfig) *ClashDNSDraft {
 // the createDns mutation expects. Keys are sorted by the caller, so the output
 // is deterministic.
 func renderClashDNSBody(upstreams []string, ipv4Only bool, fallback, internalNode string, policyRules []clashDNSPolicyRule) string {
+	// Top-level keys are emitted without indentation: the createDns mutation
+	// stores "dns {" + body + "}", while dns { string } trims the raw section,
+	// which would dedent only the first line and leave the rest misaligned.
 	var b strings.Builder
 	if ipv4Only {
-		b.WriteString("  ipversion_prefer: 4\n")
+		b.WriteString("ipversion_prefer: 4\n")
 	}
-	b.WriteString("  upstream {\n")
+	b.WriteString("upstream {\n")
 	for i, upstream := range upstreams {
-		fmt.Fprintf(&b, "    ns%d: '%s'\n", i, strings.ReplaceAll(upstream, "'", "\\'"))
+		fmt.Fprintf(&b, "  ns%d: '%s'\n", i, strings.ReplaceAll(upstream, "'", "\\'"))
 	}
-	b.WriteString("  }\n")
-	b.WriteString("  routing {\n    request {\n")
+	b.WriteString("}\n")
+	b.WriteString("routing {\n  request {\n")
 	if internalNode != "" {
 		// Catch-all internal selector. dae documents `node()`, but the parser in
 		// this dae-core version rejects empty parameter lists ("empty parameter
 		// list is not supported"), while name_keyword with an empty operand
 		// matches every node name, so it is the portable spelling.
-		fmt.Fprintf(&b, "      # node() catch-all; this dae parser rejects empty parameter lists\n")
-		fmt.Fprintf(&b, "      node(name_keyword: '') -> %s\n", internalNode)
+		fmt.Fprintf(&b, "    # node() catch-all; this dae parser rejects empty parameter lists\n")
+		fmt.Fprintf(&b, "    node(name_keyword: '') -> %s\n", internalNode)
 	}
 	for _, rule := range policyRules {
-		fmt.Fprintf(&b, "      qname(%s) -> %s\n", rule.expr, rule.upstream)
+		fmt.Fprintf(&b, "    qname(%s) -> %s\n", rule.expr, rule.upstream)
 	}
-	fmt.Fprintf(&b, "      fallback: %s\n", fallback)
-	b.WriteString("    }\n  }\n")
+	fmt.Fprintf(&b, "    fallback: %s\n", fallback)
+	b.WriteString("  }\n}\n")
 	return b.String()
 }
 

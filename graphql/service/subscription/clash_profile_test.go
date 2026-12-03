@@ -48,9 +48,8 @@ rules:
 	if len(summary.GroupDrafts) != 2 {
 		t.Fatalf("expected 2 group drafts, got %+v", summary.GroupDrafts)
 	}
-	joined := strings.Join(summary.Warnings, "\n")
-	if !strings.Contains(joined, "rules are detected but not imported yet (4 entries)") {
-		t.Fatalf("warnings=%v", summary.Warnings)
+	if summary.Routing == nil || summary.Routing.Total != 4 {
+		t.Fatalf("expected a routing draft covering 4 rules, got %+v", summary.Routing)
 	}
 }
 

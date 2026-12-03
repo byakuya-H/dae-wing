@@ -90,6 +90,13 @@ func (r *ProfilePreviewResolver) DNS() *ClashDNSDraftResolver {
 	return &ClashDNSDraftResolver{draft: r.summary.DNS}
 }
 
+func (r *ProfilePreviewResolver) Routing() *ClashRoutingDraftResolver {
+	if r.summary.Routing == nil {
+		return nil
+	}
+	return &ClashRoutingDraftResolver{draft: r.summary.Routing}
+}
+
 func (r *ProfilePreviewResolver) Skipped() []string {
 	return nonNilStrings(r.summary.Skipped)
 }
@@ -144,6 +151,20 @@ func (r *ClashDNSDraftResolver) PolicyRules() int32   { return int32(r.draft.Pol
 func (r *ClashDNSDraftResolver) InternalRules() int32 { return int32(r.draft.InternalRules) }
 func (r *ClashDNSDraftResolver) Skipped() []string    { return nonNilStrings(r.draft.Skipped) }
 func (r *ClashDNSDraftResolver) Warnings() []string   { return nonNilStrings(r.draft.Warnings) }
+
+// ClashRoutingDraftResolver exposes the generated RoutingA body and coverage.
+type ClashRoutingDraftResolver struct {
+	draft *ClashRoutingDraft
+}
+
+func (r *ClashRoutingDraftResolver) Body() string   { return r.draft.Body }
+func (r *ClashRoutingDraftResolver) Total() int32   { return int32(r.draft.Total) }
+func (r *ClashRoutingDraftResolver) Matched() int32 { return int32(r.draft.Matched) }
+func (r *ClashRoutingDraftResolver) Targets() []*ClashCountResolver {
+	return clashCounts(r.draft.Targets)
+}
+func (r *ClashRoutingDraftResolver) Skipped() []string  { return nonNilStrings(r.draft.Skipped) }
+func (r *ClashRoutingDraftResolver) Warnings() []string { return nonNilStrings(r.draft.Warnings) }
 
 // nonNilStrings keeps GraphQL lists non-null when the Go slice is nil.
 func nonNilStrings(values []string) []string {
